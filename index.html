@@ -1452,7 +1452,7 @@
   <!-- ================= 🔄 섹터 ETF ================= -->
   <section class="panel" id="panel-etf" role="tabpanel" hidden>
     <div class="et-head"><span class="asof" id="etAsOf">—</span></div>
-    <p class="et-lead">국내 대표 섹터 ETF <b>15개</b>를 <b>6개월 차트</b>와 <b>외국인·기관 수급</b>으로 판정합니다.</p>
+    <p class="et-lead">국내 대표 섹터 ETF <b>15개</b>를 <b>6개월 차트</b>와 <b>외국인·기관 수급</b>으로 판정합니다. 종목 검색은 국내 상장 ETF 전체를 대상으로 해요.</p>
 
     <div class="et-sum" id="etSum" aria-label="판정 요약"></div>
 
@@ -1461,6 +1461,13 @@
       <button id="etStockGo" type="button">찾기</button>
     </div>
     <div class="et-search-res" id="etStockRes" hidden></div>
+
+    <div class="et-search">
+      <input id="etEtfQ" type="search" placeholder="ETF 직접 열기 — 예: KODEX 200, 069500" aria-label="ETF 직접 열기" autocomplete="off">
+      <button id="etEtfGo" type="button">열기</button>
+    </div>
+    <div class="et-search-res" id="etEtfRes" hidden></div>
+    <div id="etAnyWrap" hidden></div>
 
     <div class="et-bar">
       <div class="seg" id="etFilter" role="group" aria-label="상태">
@@ -6003,7 +6010,8 @@
       .then(() => { if (ET.open === key) renderEtHoldings(key); });
   }
 
-  /* 🔍 종목으로 ETF 찾기 — 삼성전자·005930을 넣으면 그 종목을 담은 한국 ETF와 비중을 보여준다. */
+  /* 🔍 종목으로 ETF 찾기 — 삼성전자·005930을 넣으면 그 종목을 담은 국내 상장 ETF와 비중을 보여준다.
+     스냅샷 기준 비중 상위 30개 + 전체 개수. */
   function etStockSearch(){
     const qEl = $("etStockQ"), resEl = $("etStockRes");
     if (!qEl || !resEl) return;
@@ -6017,19 +6025,80 @@
           resEl.innerHTML = '<div class="note">' + esc((j && j.error) || "종목을 찾지 못했어요.") + '</div>';
           return;
         }
+        const total = j.total || j.count || 0;
         if (!j.results.length){
-          resEl.innerHTML = '<div class="note"><b>' + esc(j.name) + '</b>을(를) 담은 한국 섹터 ETF Top 10이 없어요.' +
-            (j.unavailable.length ? ' (TIGER 조선TOP10은 출처에 보유종목이 없어 확인하지 못했어요)' : '') + '</div>';
+          resEl.innerHTML = '<div class="note"><b>' + esc(j.name) + '</b>을(를) 담은 국내 상장 ETF Top 10이 없어요.' +
+            (j.unavailable_count ? ' (' + j.unavailable_count + '개 ETF는 출처에 보유종목이 없어 확인하지 못했어요)' : '') + '</div>';
           return;
         }
         resEl.innerHTML = j.results.map(r =>
-          '<div class="hit" data-k="' + esc(r.key) + '" role="button" tabindex="0"><span><b>' + esc(r.etf) +
+          '<div class="hit" data-k="' + esc(r.key || "") + '" data-code="' + esc(r.code || "") +
+          '" data-name="' + esc(r.etf || "") + '" role="button" tabindex="0"><span><b>' + esc(r.etf) +
           '</b> · ' + r.rank + '위</span><span class="w">' + Number(r.weight).toFixed(2) + '%</span></div>').join("") +
-          '<div class="note"><b>' + esc(j.name) + '</b>을(를) 담은 ETF ' + j.results.length + '개 · 출처: stockanalysis.com · 기준일 ' +
-          esc((j.results[0] && j.results[0].asof) || "—") +
-          (j.unavailable.length ? ' · TIGER 조선TOP10은 출처에 보유종목이 없어 제외했어요' : '') + '</div>';
+          '<div class="note"><b>' + esc(j.name) + '</b>을(를) 담은 국내 상장 ETF ' + total + '개 중 비중 상위 ' +
+          j.results.length + '개 · 출처: stockanalysis.com' +
+          (j.snapshot_at ? ' · 스냅샷 ' + esc(j.snapshot_at) : '') +
+          (j.unavailable_count ? ' · ' + j.unavailable_count + '개 ETF는 출처에 보유종목이 없어 제외했어요' : '') + '</div>';
       })
       .catch(() => { resEl.innerHTML = '<div class="note">검색에 실패했어요. 잠시 후 다시 시도해 주세요.</div>'; });
+  }
+
+  /* 📦 섹터 15개 밖의 ETF도 코드·이름으로 직접 열어 Top 10을 본다. */
+  function etUniverse(){
+    if (ET.uniPromise) return ET.uniPromise;
+    ET.uniPromise = apiFetch("api/etf-holdings/universe", 15000)
+      .then(j => ((j && j.ok && Array.isArray(j.items)) ? j.items : []))
+      .catch(() => []);
+    return ET.uniPromise;
+  }
+
+  function openAnyEtf(code, name){
+    const wrap = $("etAnyWrap");
+    if (!wrap || !code) return;
+    wrap.hidden = false;
+    wrap.innerHTML = '<article class="et-card open"><div class="et-top"><span class="et-ico">📦</span>' +
+      '<div class="et-nm"><b>' + esc(name || code) + '<span class="cd">' + esc(code) + '</span></b>' +
+      '<span>국내 상장 ETF · 구성종목 Top 10</span></div></div>' +
+      '<div class="et-hold"><div class="et-sub">📦 구성종목 Top 10</div>' +
+      '<div class="et-hold-body"><div class="sp-empty">불러오는 중…</div></div></div></article>';
+    try { wrap.scrollIntoView({behavior: "smooth", block: "center"}); } catch(e){}
+    fetchWithTimeout(apiUrl("api/etf-holdings?etf=" + encodeURIComponent(code)), 15000, {cache:"no-store"})
+      .then(res => res.json().catch(() => null).then(j => ({status: res.status, j: j})))
+      .then(o => {
+        const body = wrap.querySelector(".et-hold-body");
+        if (!body) return;
+        const j = o.j || {};
+        body.innerHTML = etHoldHtml(j.ok ? j : {ok:false, message: j.message || "보유종목을 불러오지 못했어요."});
+      })
+      .catch(() => {
+        const body = wrap.querySelector(".et-hold-body");
+        if (body) body.innerHTML = '<div class="sp-empty">보유종목을 불러오지 못했어요.<br>잠시 후 다시 눌러 주세요.</div>';
+      });
+  }
+
+  function etEtfSearch(){
+    const qEl = $("etEtfQ"), resEl = $("etEtfRes");
+    if (!qEl || !resEl) return;
+    const q = qEl.value.trim();
+    if (!q){ resEl.hidden = true; resEl.innerHTML = ""; return; }
+    resEl.hidden = false;
+    resEl.innerHTML = '<div class="note">찾는 중…</div>';
+    etUniverse().then(items => {
+      const norm = q.replace(/\s+/g, "").toUpperCase();
+      const exact = items.filter(it => it.code.toUpperCase() === norm);
+      const hits = exact.length ? exact
+        : items.filter(it => (it.name || "").replace(/\s+/g, "").toUpperCase().indexOf(norm) !== -1).slice(0, 8);
+      if (!hits.length){
+        resEl.innerHTML = '<div class="note">「' + esc(q) + '」와 일치하는 국내 상장 ETF가 없어요.</div>';
+        return;
+      }
+      if (hits.length === 1){ resEl.hidden = true; resEl.innerHTML = ""; openAnyEtf(hits[0].code, hits[0].name); return; }
+      resEl.innerHTML = hits.map(it =>
+        '<div class="hit" data-code="' + esc(it.code) + '" data-name="' + esc(it.name) +
+        '" role="button" tabindex="0"><span><b>' + esc(it.name) + '</b></span><span class="w">' +
+        esc(it.code) + '</span></div>').join("") +
+        '<div class="note">일치하는 ETF ' + hits.length + '개 · 눌러서 Top 10을 봐요</div>';
+    });
   }
 
   function etCardHtml(it){
@@ -6172,8 +6241,17 @@
     if (go) go.addEventListener("click", etStockSearch);
     if (q) q.addEventListener("keydown", e => { if (e.key === "Enter"){ e.preventDefault(); etStockSearch(); } });
     if (res) res.addEventListener("click", e => {
-      const hit = e.target.closest(".hit[data-k]");
-      if (hit) openEt(hit.dataset.k);
+      const hit = e.target.closest(".hit");
+      if (!hit) return;
+      if (hit.dataset.k) openEt(hit.dataset.k);
+      else if (hit.dataset.code) openAnyEtf(hit.dataset.code, hit.dataset.name);
+    });
+    const ego = $("etEtfGo"), eq = $("etEtfQ"), eres = $("etEtfRes");
+    if (ego) ego.addEventListener("click", etEtfSearch);
+    if (eq) eq.addEventListener("keydown", e => { if (e.key === "Enter"){ e.preventDefault(); etEtfSearch(); } });
+    if (eres) eres.addEventListener("click", e => {
+      const hit = e.target.closest(".hit[data-code]");
+      if (hit) openAnyEtf(hit.dataset.code, hit.dataset.name);
     });
     const list = $("etList");
     if (list){
