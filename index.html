@@ -970,6 +970,21 @@
   .et-sum .v-uptrend .n{color:var(--neg)}
   .et-bar{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:10px}
   .et-bar .seg button{font-size:11.5px;padding:6px 8px}
+  .et-search{display:flex;gap:6px;margin-top:10px}
+  .et-search input{flex:1;min-width:0;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--text);font:inherit;font-size:12.5px;padding:8px 10px}
+  .et-search button{flex:none;border:1px solid var(--line);border-radius:10px;background:var(--tint);color:var(--text);font:inherit;font-size:12px;font-weight:750;padding:8px 12px;cursor:pointer}
+  .et-search-res{margin-top:8px}
+  .et-search-res .hit{display:flex;justify-content:space-between;gap:8px;align-items:baseline;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin-top:6px;cursor:pointer;font-size:12px}
+  .et-search-res .hit b{font-weight:750}
+  .et-search-res .hit .w{font-weight:750;font-variant-numeric:tabular-nums;white-space:nowrap}
+  .et-search-res .note{margin-top:6px;font-size:10.5px;line-height:1.5;color:var(--muted)}
+  .et-hold{margin-top:10px}
+  .et-hold-tbl{width:100%;border-collapse:collapse;font-size:11.5px;font-variant-numeric:tabular-nums}
+  .et-hold-tbl th,.et-hold-tbl td{padding:5px 4px;border-bottom:1px solid var(--line);text-align:left}
+  .et-hold-tbl th{font-size:9.5px;color:var(--muted)}
+  .et-hold-tbl td.r,.et-hold-tbl th.r{text-align:right}
+  .et-hold-tbl td .cd{font-size:10px;color:var(--muted);margin-left:4px}
+  .et-hold-src{margin-top:6px;font-size:10px;color:var(--muted);line-height:1.5}
   .et-list{display:grid;grid-template-columns:1fr;gap:8px;margin-top:9px;align-items:start}
   @media (min-width:820px){ .et-list{grid-template-columns:repeat(2,minmax(0,1fr))} }
   .et-card{background:var(--card);border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow);
@@ -1440,6 +1455,12 @@
     <p class="et-lead">국내 대표 섹터 ETF <b>15개</b>를 <b>6개월 차트</b>와 <b>외국인·기관 수급</b>으로 판정합니다.</p>
 
     <div class="et-sum" id="etSum" aria-label="판정 요약"></div>
+
+    <div class="et-search">
+      <input id="etStockQ" type="search" placeholder="종목 검색 — 예: 삼성전자, 005930" aria-label="종목으로 ETF 찾기" autocomplete="off">
+      <button id="etStockGo" type="button">찾기</button>
+    </div>
+    <div class="et-search-res" id="etStockRes" hidden></div>
 
     <div class="et-bar">
       <div class="seg" id="etFilter" role="group" aria-label="상태">
@@ -5728,7 +5749,7 @@
   const ET = {
     data: null, local: null, at: 0, loading: false, failed: false, built: false,
     filter: store.get("etf:filter") || "ALL",
-    open: null, details: {}, tried: {}
+    open: null, details: {}, tried: {}, hold: {}, holdTried: {}
   };
   const ET_VERDICTS = [
     ["turnaround", "🟢", "턴어라운드"],
@@ -5814,6 +5835,8 @@
       '<div class="et-sub">' + esc(supTitle) + '</div>' +
       '<div class="et-chart sup"></div>' +
       '<div class="sp-stats et-supstats"></div>' +
+      '<div class="et-hold"><div class="et-sub">📦 구성종목 Top 10</div>' +
+      '<div class="et-hold-body"><div class="sp-empty">불러오는 중…</div></div></div>' +
       '</div>';
   }
 
@@ -5914,6 +5937,7 @@
       if (ch && !ET.tried[key]) ch.innerHTML = '<div class="sp-empty">차트를 불러오는 중…</div>';
       else if (ch && ET.tried[key]) ch.innerHTML = '<div class="sp-empty">차트를 불러오지 못했어요.<br>잠시 후 다시 눌러 주세요.</div>';
       if (meta) meta.textContent = ET.tried[key] ? "불러오기 실패" : "불러오는 중…";
+      renderEtHoldings(key);
       return;
     }
     if (meta) meta.textContent = (d.candles ? d.candles.length + "봉" : "") +
@@ -5941,6 +5965,71 @@
         statEl.innerHTML = "";
       }
     }
+    renderEtHoldings(key);
+  }
+
+  /* 📦 구성종목 Top 10 — stockanalysis.com, ETF 상세 펼칠 때 한 번만 받는다(24시간 캐시). */
+  function etHoldHtml(j){
+    if (!j || !j.ok){
+      return '<div class="sp-empty">' + esc((j && j.message) || "보유종목을 불러오지 못했어요.") + '</div>';
+    }
+    const rows = (j.items || []).map(h =>
+      '<tr><td>' + h.rank + '</td><td><b>' + esc(h.name) + '</b>' +
+      (h.code ? '<span class="cd">' + esc(h.code) + '</span>' : '') + '</td>' +
+      '<td class="r">' + (h.weight == null ? "—" : Number(h.weight).toFixed(2) + "%") + '</td>' +
+      '<td class="r">' + (h.shares == null ? "—" : fmtVol(h.shares) + "주") + '</td></tr>').join("");
+    return '<table class="et-hold-tbl"><thead><tr><th>#</th><th>종목</th><th class="r">비중</th><th class="r">보유 주식수</th></tr></thead><tbody>' +
+      rows + '</tbody></table>' +
+      '<div class="et-hold-src">출처: stockanalysis.com · 기준일 ' + esc(j.asof || "—") +
+      ' · 비중은 운용사 팩트시트와 다를 수 있어요' + (j.stale ? ' · 이전 값' : '') + '</div>';
+  }
+
+  function renderEtHoldings(key){
+    const box = document.querySelector('.et-detail[data-k="' + key + '"] .et-hold-body');
+    if (!box) return;
+    if (ET.hold[key]){ box.innerHTML = etHoldHtml(ET.hold[key]); return; }
+    if (ET.holdTried[key]){
+      box.innerHTML = '<div class="sp-empty">보유종목을 불러오지 못했어요.<br>잠시 후 다시 눌러 주세요.</div>';
+      return;
+    }
+    ET.holdTried[key] = true;
+    fetchWithTimeout(apiUrl("api/etf-holdings?key=" + encodeURIComponent(key)), 12000, {cache:"no-store"})
+      .then(res => res.json().catch(() => null).then(j => ({status: res.status, j: j})))
+      .then(o => {
+        const j = o.j || {};
+        ET.hold[key] = j.ok ? j : {ok:false, message: j.message || "보유종목을 불러오지 못했어요."};
+      })
+      .catch(() => { ET.hold[key] = {ok:false, message:"보유종목을 불러오지 못했어요. 잠시 후 다시 눌러 주세요."}; })
+      .then(() => { if (ET.open === key) renderEtHoldings(key); });
+  }
+
+  /* 🔍 종목으로 ETF 찾기 — 삼성전자·005930을 넣으면 그 종목을 담은 한국 ETF와 비중을 보여준다. */
+  function etStockSearch(){
+    const qEl = $("etStockQ"), resEl = $("etStockRes");
+    if (!qEl || !resEl) return;
+    const q = qEl.value.trim();
+    if (!q){ resEl.hidden = true; resEl.innerHTML = ""; return; }
+    resEl.hidden = false;
+    resEl.innerHTML = '<div class="note">찾는 중…</div>';
+    apiFetch("api/etf-holdings/search?stock=" + encodeURIComponent(q), 30000)
+      .then(j => {
+        if (!j || !j.ok){
+          resEl.innerHTML = '<div class="note">' + esc((j && j.error) || "종목을 찾지 못했어요.") + '</div>';
+          return;
+        }
+        if (!j.results.length){
+          resEl.innerHTML = '<div class="note"><b>' + esc(j.name) + '</b>을(를) 담은 한국 섹터 ETF Top 10이 없어요.' +
+            (j.unavailable.length ? ' (TIGER 조선TOP10은 출처에 보유종목이 없어 확인하지 못했어요)' : '') + '</div>';
+          return;
+        }
+        resEl.innerHTML = j.results.map(r =>
+          '<div class="hit" data-k="' + esc(r.key) + '" role="button" tabindex="0"><span><b>' + esc(r.etf) +
+          '</b> · ' + r.rank + '위</span><span class="w">' + Number(r.weight).toFixed(2) + '%</span></div>').join("") +
+          '<div class="note"><b>' + esc(j.name) + '</b>을(를) 담은 ETF ' + j.results.length + '개 · 출처: stockanalysis.com · 기준일 ' +
+          esc((j.results[0] && j.results[0].asof) || "—") +
+          (j.unavailable.length ? ' · TIGER 조선TOP10은 출처에 보유종목이 없어 제외했어요' : '') + '</div>';
+      })
+      .catch(() => { resEl.innerHTML = '<div class="note">검색에 실패했어요. 잠시 후 다시 시도해 주세요.</div>'; });
   }
 
   function etCardHtml(it){
@@ -6078,6 +6167,13 @@
       store.set("etf:filter", ET.filter);
       renderEtSegs();
       renderEtList();
+    });
+    const go = $("etStockGo"), q = $("etStockQ"), res = $("etStockRes");
+    if (go) go.addEventListener("click", etStockSearch);
+    if (q) q.addEventListener("keydown", e => { if (e.key === "Enter"){ e.preventDefault(); etStockSearch(); } });
+    if (res) res.addEventListener("click", e => {
+      const hit = e.target.closest(".hit[data-k]");
+      if (hit) openEt(hit.dataset.k);
     });
     const list = $("etList");
     if (list){
