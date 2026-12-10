@@ -1156,7 +1156,7 @@
         <div class="tools" id="topTools">
           <button class="btn theme" id="themeBtn" type="button" aria-pressed="true" aria-label="다크·라이트 전환" title="라이트 모드로 바꿉니다"><span class="tico" id="themeIco">☀️</span><span class="tlbl" id="themeLbl">라이트</span></button>
           <button class="btn" id="refreshBtn" type="button" aria-label="새로고침" title="지금 보는 화면을 새로 받습니다">↻</button>
-          <button class="btn rt" id="rtBtn" type="button" aria-pressed="false" title="10초마다 지금 보는 화면을 자동 새로고침"><span class="dot"></span>⚡ 실시간 <b id="rtState">OFF</b></button>
+          <button class="btn rt" id="rtBtn" type="button" aria-pressed="false" title="15초마다 지금 보는 화면을 자동 새로고침"><span class="dot"></span>⚡ 실시간 <b id="rtState">OFF</b></button>
         </div>
       </div>
     </div>
@@ -3759,12 +3759,12 @@
     });
   }
 
-  /* ================= ⚡ 실시간 (10초) =================
-     켜져 있는 동안 지금 보고 있는 탭을 10초마다 강제로 새로 받는다.
+  /* ================= ⚡ 실시간 (15초) =================
+     켜져 있는 동안 지금 보고 있는 탭을 15초마다 강제로 새로 받는다.
      탭을 바꾸거나 화면을 다시 보면 타이머를 정리해 새 탭 기준으로 다시 건다.
      API 를 부를 곳이 없는 오프라인 사본(내장 데이터만 있는 단일 HTML)에서는
      버튼을 죽은 채로 두지 않고, 누르면 왜 못 쓰는지 알려 준다. */
-  const RT_MS = 10000;
+  const RT_MS = 15000;
   const rt = { on: false, timer: null, fails: 0, inFlight: false };
 
   function rtBlocked(){
@@ -3782,9 +3782,9 @@
     btn.setAttribute("aria-disabled", block ? "true" : "false");
     btn.classList.toggle("blocked", !!block);
     btn.title = block || (rt.on
-      ? "10초마다 지금 보는 화면을 새로고침하고 있어요 — 눌러서 끄기"
-      : "10초마다 지금 보는 화면을 자동 새로고침합니다");
-    if (st) st.textContent = rt.on ? "ON 10초" : "OFF";
+      ? "15초마다 지금 보는 화면을 새로고침하고 있어요 — 눌러서 끄기"
+      : "15초마다 지금 보는 화면을 자동 새로고침합니다");
+    if (st) st.textContent = rt.on ? "ON 15초" : "OFF";
   }
 
   /* 📋 리포트 · 🇺🇸 미국 탭에서는 ⚡ 실시간 버튼을 숨긴다 (국내·차트·수급·섹터 ETF 에서만) */
@@ -3819,7 +3819,7 @@
   function rtTick(){
     if (!rt.on || document.visibilityState === "hidden") return;
     if (rtHiddenView()) return;                 // 📋 리포트·🇺🇸 미국 탭은 갱신 대상이 아니다
-    if (rt.inFlight) return;                    // 이전 요청이 아직 진행 중이면 이번 10초는 건너뛴다
+    if (rt.inFlight) return;                    // 이전 요청이 아직 진행 중이면 이번 15초는 건너뛴다
     if (S.loading || C.loading || SP.loading || SP_LD.loading || ET.loading) return;
     const done = () => {
       rt.inFlight = false;
@@ -3835,7 +3835,7 @@
     if (block){ toast(block); return; }
     rt.on = true; rt.fails = 0;
     rtLabel(); rtRestart();
-    toast("⚡ 실시간 켜짐 — 10초마다 지금 보는 화면을 새로고침해요");
+    toast("⚡ 실시간 켜짐 — 15초마다 지금 보는 화면을 새로고침해요");
   }
 
   function rtOff(msg){
