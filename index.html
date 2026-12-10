@@ -6203,9 +6203,10 @@
           if (Array.isArray(j.items) && j.items.length){
             applyReports(j);
           }
-          /* /api/load 는 64KB 한도 때문에 리포트 본문을 뒤에서 몇 건 덜어낸다(items_truncated).
-             그때는 목록이 잘린 채로 남지 않도록 /api/reports 에서 전체를 한 번 더 받아 온다. */
-          if (j.items_truncated) refreshReports(true);
+          /* /api/load 는 64KB 한도 때문에 (1) 오래된 카드를 덜거나(items_truncated)
+             (2) 카드 머리만 보낸다(items_slim). 어느 쪽이든 /api/reports 에서
+             본문을 한 번 더 받아 목록이 잘리거나 빈 채로 남지 않게 한다. */
+          if (j.items_truncated || j.items_slim) refreshReports(true);
         }
       }
     } catch(err){}
